@@ -5,6 +5,7 @@ from .views import (
     BookingListCreateView,
     CancelBookingView,
     UpdateBookingStatusView,
+    OpenBookingsView,
 )
 
 urlpatterns = [
@@ -12,4 +13,5 @@ urlpatterns = [
     path("availability/", AvailabilityView.as_view(), name="booking-availability"),
     path("<int:pk>/cancel/", CancelBookingView.as_view(), name="booking-cancel"),
     path("<int:pk>/status/", UpdateBookingStatusView.as_view(), name="booking-status"),
+    path("open/", OpenBookingsView.as_view(), name="booking-open"),
 ]

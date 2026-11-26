@@ -16,11 +16,6 @@ class Booking(models.Model):
         on_delete=models.CASCADE,
         related_name="bookings",
     )
-    barber = models.ForeignKey(
-        "barbers.Barber",
-        on_delete=models.PROTECT,
-        related_name="bookings",
-    )
     service = models.ForeignKey(
         "services.Service",
         on_delete=models.PROTECT,
@@ -42,4 +37,4 @@ class Booking(models.Model):
         super().save(*args, **kwargs)
 
     def __str__(self):
-        return f"{self.customer} with {self.barber} on {self.date} at {self.start_time}"
+        return f"{self.customer} on {self.date} at {self.start_time}"

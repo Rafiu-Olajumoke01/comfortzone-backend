@@ -1,24 +1,22 @@
 from datetime import date as date_type, datetime, time, timedelta
 
 from django.shortcuts import get_object_or_404
+from rest_framework import generics
 from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from barbers.models import Barber
 from services.models import Service
-from rest_framework import generics
-from rest_framework.response import Response
-from rest_framework.views import APIView
 
 from .models import Booking
 from .serializers import BookingSerializer
 
 
 def visible_bookings(user):
-    queryset = Booking.objects.select_related("barber__user", "service")
-    if user.role == "admin":
+    queryset = Booking.objects.select_related("service", "customer")
+    if user.role in ("admin", "barber"):
         return queryset
-    if user.role == "barber":
-        return queryset.filter(barber__user=user)
     return queryset.filter(customer=user)
 
 
@@ -41,24 +39,25 @@ class CancelBookingView(APIView):
         booking.save(update_fields=["status"])
         return Response(BookingSerializer(booking).data)
 
+
 class AvailabilityView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request):
         try:
-            barber = Barber.objects.get(pk=request.query_params["barber"], is_active=True)
             service = Service.objects.get(pk=request.query_params["service"], is_active=True)
             day = date_type.fromisoformat(request.query_params["date"])
-        except (KeyError, ValueError, Barber.DoesNotExist, Service.DoesNotExist):
-            return Response({"detail": "Provide a valid barber, service and date (YYYY-MM-DD)."}, status=400)
+        except (KeyError, ValueError, Service.DoesNotExist):
+            return Response({"detail": "Provide a valid service and date (YYYY-MM-DD)."}, status=400)
 
+        capacity = Barber.objects.filter(is_active=True).count()
         open_at = datetime.combine(day, time(8, 0))
         close_at = datetime.combine(day, time(18, 0))
         step = timedelta(minutes=30)
         length = timedelta(minutes=service.duration_minutes)
 
         booked = list(
-            Booking.objects.filter(barber=barber, date=day)
+            Booking.objects.filter(date=day)
             .exclude(status=Booking.Status.CANCELLED)
             .values_list("start_time", "end_time")
         )
@@ -68,10 +67,12 @@ class AvailabilityView(APIView):
         while current + length <= close_at:
             start = current.time()
             end = (current + length).time()
-            if not any(start < b_end and end > b_start for b_start, b_end in booked):
+            overlapping = sum(1 for b_start, b_end in booked if start < b_end and end > b_start)
+            if overlapping < capacity:
                 slots.append(start.strftime("%H:%M"))
             current += step
         return Response({"date": day.isoformat(), "slots": slots})
+
 
 class UpdateBookingStatusView(APIView):
     def post(self, request, pk):
@@ -91,3 +92,18 @@ class UpdateBookingStatusView(APIView):
         booking.status = new_status
         booking.save(update_fields=["status"])
         return Response(BookingSerializer(booking).data)
+
+
+class OpenBookingsView(generics.ListAPIView):
+    serializer_class = BookingSerializer
+
+    def get_queryset(self):
+        if self.request.user.role not in ("barber", "admin"):
+            return Booking.objects.none()
+        return (
+            Booking.objects.filter(
+                status=Booking.Status.PENDING, payments__status="success"
+            )
+            .distinct()
+            .select_related("service", "customer")
+        )
