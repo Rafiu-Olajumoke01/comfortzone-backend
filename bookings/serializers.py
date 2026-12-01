@@ -3,8 +3,6 @@ from datetime import datetime, time, timedelta
 from django.utils import timezone
 from rest_framework import serializers
 
-from barbers.models import Barber
-
 from .models import Booking
 
 
