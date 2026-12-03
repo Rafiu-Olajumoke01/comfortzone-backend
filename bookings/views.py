@@ -6,7 +6,6 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from barbers.models import Barber
 from services.models import Service
 
 from .hours import opening_hours
@@ -51,27 +50,16 @@ class AvailabilityView(APIView):
         except (KeyError, ValueError, Service.DoesNotExist):
             return Response({"detail": "Provide a valid service and date (YYYY-MM-DD)."}, status=400)
 
-        capacity = Barber.objects.filter(is_active=True).count()
         opens, closes = opening_hours(day)
         open_at = datetime.combine(day, opens)
         close_at = datetime.combine(day, closes)
         step = timedelta(minutes=30)
         length = timedelta(minutes=service.duration_minutes)
 
-        booked = list(
-            Booking.objects.filter(date=day)
-            .exclude(status=Booking.Status.CANCELLED)
-            .values_list("start_time", "end_time")
-        )
-
         slots = []
         current = open_at
         while current + length <= close_at:
-            start = current.time()
-            end = (current + length).time()
-            overlapping = sum(1 for b_start, b_end in booked if start < b_end and end > b_start)
-            if overlapping < capacity:
-                slots.append(start.strftime("%H:%M"))
+            slots.append(current.time().strftime("%H:%M"))
             current += step
         return Response({"date": day.isoformat(), "slots": slots})
 

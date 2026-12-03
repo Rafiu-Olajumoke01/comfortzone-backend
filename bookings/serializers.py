@@ -1,9 +1,7 @@
-from datetime import datetime, time, timedelta
+from datetime import datetime, timedelta
 
 from django.utils import timezone
 from rest_framework import serializers
-
-from barbers.models import Barber
 
 from .hours import opening_hours
 from .models import Booking
@@ -58,15 +56,6 @@ class BookingSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 f"We are open {open_at.strftime('%I:%M %p')} to {close_at.strftime('%I:%M %p')} that day."
             )
-
-        overlapping = (
-            Booking.objects.filter(date=date)
-            .exclude(status=Booking.Status.CANCELLED)
-            .filter(start_time__lt=end, end_time__gt=start)
-            .count()
-        )
-        if overlapping >= Barber.objects.filter(is_active=True).count():
-            raise serializers.ValidationError("The shop is fully booked at that time.")
 
         attrs["end_time"] = end
         return attrs
