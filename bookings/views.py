@@ -9,6 +9,7 @@ from rest_framework.views import APIView
 from barbers.models import Barber
 from services.models import Service
 
+from .hours import opening_hours
 from .models import Booking
 from .serializers import BookingSerializer
 
@@ -51,8 +52,9 @@ class AvailabilityView(APIView):
             return Response({"detail": "Provide a valid service and date (YYYY-MM-DD)."}, status=400)
 
         capacity = Barber.objects.filter(is_active=True).count()
-        open_at = datetime.combine(day, time(8, 0))
-        close_at = datetime.combine(day, time(18, 0))
+        opens, closes = opening_hours(day)
+        open_at = datetime.combine(day, opens)
+        close_at = datetime.combine(day, closes)
         step = timedelta(minutes=30)
         length = timedelta(minutes=service.duration_minutes)
 

@@ -3,6 +3,9 @@ from datetime import datetime, time, timedelta
 from django.utils import timezone
 from rest_framework import serializers
 
+from barbers.models import Barber
+
+from .hours import opening_hours
 from .models import Booking
 
 
@@ -50,8 +53,11 @@ class BookingSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Booking must end on the same day it starts.")
         end = end_dt.time()
 
-        if start < time(8, 0) or end > time(18, 0):
-            raise serializers.ValidationError("Bookings are only available between 08:00 and 18:00.")
+        open_at, close_at = opening_hours(date)
+        if start < open_at or end > close_at:
+            raise serializers.ValidationError(
+                f"We are open {open_at.strftime('%I:%M %p')} to {close_at.strftime('%I:%M %p')} that day."
+            )
 
         overlapping = (
             Booking.objects.filter(date=date)
