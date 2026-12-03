@@ -96,3 +96,16 @@ class BookingListCreateView(generics.ListCreateAPIView):
         except Exception:
             import traceback
             return Response({"detail": traceback.format_exc()}, status=500)
+
+
+class OpenBookingsView(generics.ListAPIView):
+    serializer_class = BookingSerializer
+
+    def get_queryset(self):
+        if self.request.user.role not in ("barber", "admin"):
+            return Booking.objects.none()
+        return (
+            Booking.objects.filter(status=Booking.Status.PENDING)
+            .distinct()
+            .select_related("service", "customer")
+        )
