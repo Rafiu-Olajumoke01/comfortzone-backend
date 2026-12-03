@@ -101,9 +101,7 @@ class OpenBookingsView(generics.ListAPIView):
         if self.request.user.role not in ("barber", "admin"):
             return Booking.objects.none()
         return (
-            Booking.objects.filter(
-                status=Booking.Status.PENDING, payments__status="success"
-            )
+            Booking.objects.filter(status=Booking.Status.PENDING)
             .distinct()
             .select_related("service", "customer")
         )
