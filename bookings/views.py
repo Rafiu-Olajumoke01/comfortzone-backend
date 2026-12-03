@@ -19,17 +19,6 @@ def visible_bookings(user):
         return queryset
     return queryset.filter(customer=user)
 
-
-class BookingListCreateView(generics.ListCreateAPIView):
-    serializer_class = BookingSerializer
-
-    def get_queryset(self):
-        return visible_bookings(self.request.user)
-
-    def perform_create(self, serializer):
-        serializer.save(customer=self.request.user)
-
-
 class CancelBookingView(APIView):
     def post(self, request, pk):
         booking = get_object_or_404(visible_bookings(request.user), pk=pk)
@@ -84,17 +73,22 @@ class UpdateBookingStatusView(APIView):
         return Response(BookingSerializer(booking).data)
 
 
-class OpenBookingsView(generics.ListAPIView):
+
+    def create(self, request, *args, **kwargs):
+        try:
+            return super().create(request, *args, **kwargs)
+        except Exception:
+            import traceback
+            return Response({"detail": traceback.format_exc()}, status=500)
+
+class BookingListCreateView(generics.ListCreateAPIView):
     serializer_class = BookingSerializer
 
     def get_queryset(self):
-        if self.request.user.role not in ("barber", "admin"):
-            return Booking.objects.none()
-        return (
-            Booking.objects.filter(status=Booking.Status.PENDING)
-            .distinct()
-            .select_related("service", "customer")
-        )
+        return visible_bookings(self.request.user)
+
+    def perform_create(self, serializer):
+        serializer.save(customer=self.request.user)
 
     def create(self, request, *args, **kwargs):
         try:
