@@ -95,3 +95,10 @@ class OpenBookingsView(generics.ListAPIView):
             .distinct()
             .select_related("service", "customer")
         )
+
+    def create(self, request, *args, **kwargs):
+        try:
+            return super().create(request, *args, **kwargs)
+        except Exception:
+            import traceback
+            return Response({"detail": traceback.format_exc()}, status=500)
