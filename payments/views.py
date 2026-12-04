@@ -62,7 +62,7 @@ class InitializePaymentView(APIView):
                     "email": request.user.email,
                     "amount": int(amount * 100),
                     "reference": reference,
-                    "callback_url": f"{settings.FRONTEND_URL}/payment/verify",
+                    "callback_url": f"{settings.FRONTEND_URL}/booking/success",
                 },
                 timeout=20,
             )
