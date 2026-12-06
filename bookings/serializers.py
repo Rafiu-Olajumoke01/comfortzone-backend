@@ -52,6 +52,11 @@ class BookingSerializer(serializers.ModelSerializer):
         end = end_dt.time()
 
         open_at, close_at = opening_hours(date)
+
+        now = timezone.localtime()
+        if date == now.date() and now.time() >= close_at:
+            raise serializers.ValidationError("We are closed for today. Please come back tomorrow.")
+
         if start < open_at or end > close_at:
             raise serializers.ValidationError(
                 f"We are open {open_at.strftime('%I:%M %p')} to {close_at.strftime('%I:%M %p')} that day."
