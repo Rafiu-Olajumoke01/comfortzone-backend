@@ -2,7 +2,9 @@ from math import asin, cos, radians, sin, sqrt
 
 from django.utils import timezone
 from rest_framework.views import APIView
-
+import uuid
+from rest_framework.throttling import AnonRateThrottle
+from rest_framework_simplejwt.tokens import RefreshToken
 from django.contrib.auth import get_user_model
 from rest_framework import generics, permissions
 from rest_framework.response import Response
@@ -116,3 +118,54 @@ class ChangePasswordView(generics.GenericAPIView):
         request.user.set_password(serializer.validated_data["new_password"])
         request.user.save()
         return Response({"detail": "Password changed."})
+
+class GuestThrottle(AnonRateThrottle):
+    rate = "60/hour"
+
+
+class GuestView(APIView):
+    authentication_classes = []
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = [GuestThrottle]
+
+    def post(self, request):
+        name = (request.data.get("name") or "").strip()
+        phone = (request.data.get("phone") or "").strip()
+        email = (request.data.get("email") or "").strip().lower()
+
+        if len(name) < 2 or len(phone) < 7 or "@" not in email:
+            return Response(
+                {"detail": "Please enter your name, phone number and email."},
+                status=400,
+            )
+
+        first, _, last = name.partition(" ")
+        user = User.objects.filter(email__iexact=email).first()
+
+        if user:
+            if user.role != User.Role.CUSTOMER or user.has_usable_password():
+                return Response(
+                    {"detail": "This email already has an account. Please log in."},
+                    status=409,
+                )
+            user.first_name = first
+            user.last_name = last.strip()
+            user.phone = phone
+            user.save()
+        else:
+            user = User.objects.create_user(
+                username=f"guest_{uuid.uuid4().hex[:12]}",
+                email=email,
+                first_name=first,
+                last_name=last.strip(),
+                phone=phone,
+            )
+
+        refresh = RefreshToken.for_user(user)
+        return Response(
+            {
+                "access": str(refresh.access_token),
+                "refresh": str(refresh),
+                "user": UserSerializer(user).data,
+            }
+        )
