@@ -34,6 +34,25 @@ def to_float(value):
         return None
 
 
+def check_location(request, action="sign in", enforce=True):
+    """Returns (lat, lng, distance). When the shop requires it, the barber must be at the shop."""
+    lat = to_float(request.data.get("latitude"))
+    lng = to_float(request.data.get("longitude"))
+    shop = ShopLocation.objects.first()
+    distance = None
+
+    if shop and lat is not None and lng is not None:
+        distance = distance_in_meters(float(shop.latitude), float(shop.longitude), lat, lng)
+
+    if enforce and shop and shop.enforce:
+        if distance is None:
+            raise serializers.ValidationError({"detail": f"Allow location access to {action}."})
+        if distance > shop.radius_meters:
+            raise serializers.ValidationError({"detail": f"You must be at the shop to {action}."})
+
+    return lat, lng, distance
+
+
 class EmailTokenObtainPairSerializer(TokenObtainPairSerializer):
     """Lets users log in with their email, and returns their profile with the tokens."""
 
@@ -46,32 +65,20 @@ class EmailTokenObtainPairSerializer(TokenObtainPairSerializer):
 
         if self.user.role == User.Role.BARBER:
             request = self.context["request"]
-            lat = to_float(request.data.get("latitude"))
-            lng = to_float(request.data.get("longitude"))
-            shop = ShopLocation.objects.first()
-            distance = None
+            lat, lng, distance = check_location(request, "sign in")
 
-            if shop and lat is not None and lng is not None:
-                distance = distance_in_meters(
-                    float(shop.latitude), float(shop.longitude), lat, lng
-                )
-
-            if shop and shop.enforce:
-                if distance is None:
-                    raise serializers.ValidationError(
-                        {"detail": "Allow location access to sign in."}
-                    )
-                if distance > shop.radius_meters:
-                    raise serializers.ValidationError(
-                        {"detail": "You must be at the shop to sign in."}
-                    )
-
-            Attendance.objects.create(
+            already_in = Attendance.objects.filter(
                 barber=self.user,
-                latitude=lat,
-                longitude=lng,
-                distance_meters=distance,
-            )
+                signed_out_at__isnull=True,
+                signed_in_at__date=timezone.localdate(),
+            ).exists()
+            if not already_in:
+                Attendance.objects.create(
+                    barber=self.user,
+                    latitude=lat,
+                    longitude=lng,
+                    distance_meters=distance,
+                )
 
         data["user"] = UserSerializer(self.user).data
         return data
@@ -96,17 +103,67 @@ class MeView(generics.RetrieveUpdateAPIView):
 
 class TodayAttendanceView(APIView):
     def get(self, request):
-        first = (
-            Attendance.objects.filter(
-                barber=request.user,
-                signed_in_at__date=timezone.localdate(),
-            )
-            .order_by("signed_in_at")
-            .first()
+        rows = Attendance.objects.filter(
+            barber=request.user,
+            signed_in_at__date=timezone.localdate(),
+        ).order_by("signed_in_at")
+        first = rows.first()
+        last = rows.last()
+        open_row = rows.filter(signed_out_at__isnull=True).last()
+        worked = sum(
+            ((r.signed_out_at or timezone.now()) - r.signed_in_at).total_seconds() for r in rows
         )
         return Response(
-            {"signed_in_at": first.signed_in_at if first else None}
+            {
+                "signed_in_at": first.signed_in_at if first else None,
+                "signed_out_at": last.signed_out_at if last else None,
+                "clocked_in": bool(open_row),
+                "worked_minutes": int(worked // 60),
+            }
         )
+
+
+class ClockInView(APIView):
+    def post(self, request):
+        if request.user.role != User.Role.BARBER:
+            return Response({"detail": "Only barbers can clock in."}, status=403)
+
+        lat, lng, distance = check_location(request, "clock in")
+        row = Attendance.objects.filter(
+            barber=request.user,
+            signed_out_at__isnull=True,
+            signed_in_at__date=timezone.localdate(),
+        ).first()
+        if not row:
+            row = Attendance.objects.create(
+                barber=request.user,
+                latitude=lat,
+                longitude=lng,
+                distance_meters=distance,
+            )
+        return Response({"signed_in_at": row.signed_in_at, "clocked_in": True})
+
+
+class ClockOutView(APIView):
+    def post(self, request):
+        if request.user.role != User.Role.BARBER:
+            return Response({"detail": "Only barbers can clock out."}, status=403)
+
+        row = (
+            Attendance.objects.filter(barber=request.user, signed_out_at__isnull=True)
+            .order_by("-signed_in_at")
+            .first()
+        )
+        if not row:
+            return Response({"detail": "You are not clocked in."}, status=400)
+
+        lat, lng, distance = check_location(request, "clock out", enforce=False)
+        row.signed_out_at = timezone.now()
+        row.out_latitude = lat
+        row.out_longitude = lng
+        row.out_distance_meters = distance
+        row.save()
+        return Response({"signed_out_at": row.signed_out_at, "clocked_in": False})
 
 
 class ChangePasswordView(generics.GenericAPIView):

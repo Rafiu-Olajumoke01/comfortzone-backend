@@ -3,6 +3,8 @@ from rest_framework_simplejwt.views import TokenRefreshView
 
 from .views import (
     ChangePasswordView,
+    ClockInView,
+    ClockOutView,
     GuestView,
     LoginView,
     MeView,
@@ -17,5 +19,7 @@ urlpatterns = [
     path("me/", MeView.as_view(), name="me"),
     path("change-password/", ChangePasswordView.as_view(), name="change-password"),
     path("attendance/today/", TodayAttendanceView.as_view(), name="attendance-today"),
+    path("attendance/clock-in/", ClockInView.as_view(), name="attendance-clock-in"),
+    path("attendance/clock-out/", ClockOutView.as_view(), name="attendance-clock-out"),
     path("guest/", GuestView.as_view(), name="guest"),
 ]

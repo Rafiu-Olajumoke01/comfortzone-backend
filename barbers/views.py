@@ -55,13 +55,29 @@ class MyBarberProfileView(generics.RetrieveUpdateAPIView):
         return barber
 
 
-def _team_row(user, first_signin=None):
+def _hhmm(moment):
+    return timezone.localtime(moment).strftime("%H:%M") if moment else None
+
+
+def _team_row(user, today_rows=None):
+    """today_rows: this barber's Attendance rows for today, oldest first."""
+    rows = today_rows or []
+    first = rows[0] if rows else None
+    last = rows[-1] if rows else None
+    open_row = next((r for r in reversed(rows) if r.signed_out_at is None), None)
+    worked = sum(((r.signed_out_at or timezone.now()) - r.signed_in_at).total_seconds() for r in rows)
+
     return {
         "id": user.id,
         "name": user.get_full_name() or user.username,
         "email": user.email,
-        "clocked_in": first_signin is not None,
-        "since": timezone.localtime(first_signin.signed_in_at).strftime("%H:%M") if first_signin else None,
+        # Kept as before: signed in at any time today, and the first sign-in time.
+        "clocked_in": first is not None,
+        "since": _hhmm(first.signed_in_at) if first else None,
+        # New: whether he is at work right now, when he last left, and total time worked today.
+        "on_shift": open_row is not None,
+        "signed_out_at": _hhmm(last.signed_out_at) if last and last.signed_out_at else None,
+        "worked_minutes": int(worked // 60),
     }
 
 
@@ -72,14 +88,14 @@ class AdminTeamView(APIView):
         today = timezone.localdate()
         barbers = User.objects.filter(role=User.Role.BARBER, is_active=True).order_by("first_name", "last_name")
 
-        # One query for everyone's first sign-in today, not one per barber.
-        first_by_barber = {}
+        # One query for everyone's attendance today, not one per barber.
+        rows_by_barber = {}
         for att in Attendance.objects.filter(
             barber__in=barbers, signed_in_at__date=today
         ).order_by("signed_in_at"):
-            first_by_barber.setdefault(att.barber_id, att)
+            rows_by_barber.setdefault(att.barber_id, []).append(att)
 
-        return Response([_team_row(b, first_by_barber.get(b.id)) for b in barbers])
+        return Response([_team_row(b, rows_by_barber.get(b.id)) for b in barbers])
 
     def post(self, request):
         serializer = BarberCreateSerializer(data=request.data)
@@ -102,22 +118,26 @@ class AdminTeamDetailView(APIView):
         user = get_object_or_404(User, pk=pk, role=User.Role.BARBER, is_active=True)
         barber, _ = Barber.objects.get_or_create(user=user)
 
-        sign_ins = list(Attendance.objects.filter(barber=user).order_by("-signed_in_at")[:14])
+        recent = list(Attendance.objects.filter(barber=user).order_by("-signed_in_at")[:14])
         today = timezone.localdate()
-        first_today = (
-            Attendance.objects.filter(barber=user, signed_in_at__date=today).order_by("signed_in_at").first()
+        today_rows = list(
+            Attendance.objects.filter(barber=user, signed_in_at__date=today).order_by("signed_in_at")
         )
 
         profile = BarberProfileSerializer(barber, context={"request": request}).data
         return Response(
             {
                 **profile,
-                "id": user.id,  # the team uses the user id, not the profile id
-                "name": user.get_full_name() or user.username,
-                "clocked_in": first_today is not None,
-                "since": timezone.localtime(first_today.signed_in_at).strftime("%H:%M") if first_today else None,
+                **_team_row(user, today_rows),  # the team uses the user id, not the profile id
                 "member_since": user.date_joined.date().isoformat(),
-                "recent_sign_ins": [timezone.localtime(a.signed_in_at).isoformat() for a in sign_ins],
+                "recent_sign_ins": [timezone.localtime(a.signed_in_at).isoformat() for a in recent],
+                "recent_attendance": [
+                    {
+                        "in": timezone.localtime(a.signed_in_at).isoformat(),
+                        "out": timezone.localtime(a.signed_out_at).isoformat() if a.signed_out_at else None,
+                    }
+                    for a in recent
+                ],
             }
         )
 

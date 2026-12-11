@@ -39,6 +39,11 @@ class Attendance(models.Model):
     longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
     distance_meters = models.PositiveIntegerField(null=True, blank=True)
 
+    signed_out_at = models.DateTimeField(null=True, blank=True)
+    out_latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    out_longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    out_distance_meters = models.PositiveIntegerField(null=True, blank=True)
+
     class Meta:
         ordering = ["-signed_in_at"]
 
