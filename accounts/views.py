@@ -34,6 +34,24 @@ def to_float(value):
         return None
 
 
+def worked_seconds(rows):
+    """Total time worked, counting overlapping sign-ins only once."""
+    now = timezone.now()
+    spans = sorted((r.signed_in_at, r.signed_out_at or now) for r in rows)
+    total = 0
+    start = end = None
+    for s, e in spans:
+        if end is None or s > end:
+            if end is not None:
+                total += (end - start).total_seconds()
+            start, end = s, e
+        else:
+            end = max(end, e)
+    if end is not None:
+        total += (end - start).total_seconds()
+    return total
+
+
 def check_location(request, action="sign in", enforce=True):
     """Returns (lat, lng, distance). When the shop requires it, the barber must be at the shop."""
     lat = to_float(request.data.get("latitude"))
@@ -110,9 +128,7 @@ class TodayAttendanceView(APIView):
         first = rows.first()
         last = rows.last()
         open_row = rows.filter(signed_out_at__isnull=True).last()
-        worked = sum(
-            ((r.signed_out_at or timezone.now()) - r.signed_in_at).total_seconds() for r in rows
-        )
+        worked = worked_seconds(rows)
         return Response(
             {
                 "signed_in_at": first.signed_in_at if first else None,
@@ -149,21 +165,23 @@ class ClockOutView(APIView):
         if request.user.role != User.Role.BARBER:
             return Response({"detail": "Only barbers can clock out."}, status=403)
 
-        row = (
-            Attendance.objects.filter(barber=request.user, signed_out_at__isnull=True)
-            .order_by("-signed_in_at")
-            .first()
+        open_rows = Attendance.objects.filter(
+            barber=request.user,
+            signed_out_at__isnull=True,
+            signed_in_at__date=timezone.localdate(),
         )
-        if not row:
+        if not open_rows.exists():
             return Response({"detail": "You are not clocked in."}, status=400)
 
         lat, lng, distance = check_location(request, "clock out", enforce=False)
-        row.signed_out_at = timezone.now()
-        row.out_latitude = lat
-        row.out_longitude = lng
-        row.out_distance_meters = distance
-        row.save()
-        return Response({"signed_out_at": row.signed_out_at, "clocked_in": False})
+        out_time = timezone.now()
+        for row in open_rows:
+            row.signed_out_at = out_time
+            row.out_latitude = lat
+            row.out_longitude = lng
+            row.out_distance_meters = distance
+            row.save()
+        return Response({"signed_out_at": out_time, "clocked_in": False})
 
 
 class ChangePasswordView(generics.GenericAPIView):

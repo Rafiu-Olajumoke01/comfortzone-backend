@@ -10,6 +10,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.models import Attendance
+from accounts.views import worked_seconds
 from services.views import IsAdmin
 
 from .models import Barber, BarberApplication
@@ -65,7 +66,7 @@ def _team_row(user, today_rows=None):
     first = rows[0] if rows else None
     last = rows[-1] if rows else None
     open_row = next((r for r in reversed(rows) if r.signed_out_at is None), None)
-    worked = sum(((r.signed_out_at or timezone.now()) - r.signed_in_at).total_seconds() for r in rows)
+    worked = worked_seconds(rows)
 
     return {
         "id": user.id,
