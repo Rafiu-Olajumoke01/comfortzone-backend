@@ -13,13 +13,15 @@ from accounts.models import Attendance
 from accounts.views import worked_seconds
 from services.views import IsAdmin
 
-from .models import Barber, BarberApplication
+from .models import Barber, BarberApplication, JobApplication
 from .serializers import (
     BarberApplicationAdminSerializer,
     BarberApplicationCreateSerializer,
     BarberCreateSerializer,
     BarberProfileSerializer,
     BarberSerializer,
+    JobApplicationAdminSerializer,
+    JobApplicationCreateSerializer,
 )
 
 User = get_user_model()
@@ -168,6 +170,32 @@ class AdminApplicationListView(generics.ListAPIView):
 class AdminApplicationDetailView(generics.RetrieveUpdateAPIView):
     queryset = BarberApplication.objects.prefetch_related("photos")
     serializer_class = BarberApplicationAdminSerializer
+    permission_classes = [IsAdmin]
+    http_method_names = ["get", "patch", "head", "options"]
+
+    def perform_update(self, serializer):
+        serializer.save(reviewed_at=timezone.now())
+
+
+class JobApplicationCreateView(generics.CreateAPIView):
+    """The public 'Explore opportunities' form. Needs a resume file."""
+
+    serializer_class = JobApplicationCreateSerializer
+    permission_classes = [AllowAny]
+    parser_classes = [MultiPartParser, FormParser]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "application"
+
+
+class AdminJobApplicationListView(generics.ListAPIView):
+    queryset = JobApplication.objects.all()
+    serializer_class = JobApplicationAdminSerializer
+    permission_classes = [IsAdmin]
+
+
+class AdminJobApplicationDetailView(generics.RetrieveUpdateAPIView):
+    queryset = JobApplication.objects.all()
+    serializer_class = JobApplicationAdminSerializer
     permission_classes = [IsAdmin]
     http_method_names = ["get", "patch", "head", "options"]
 

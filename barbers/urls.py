@@ -3,11 +3,14 @@ from django.urls import path
 from .views import (
     AdminApplicationDetailView,
     AdminApplicationListView,
+    AdminJobApplicationDetailView,
+    AdminJobApplicationListView,
     AdminTeamDetailView,
     AdminTeamView,
     ApplicationCreateView,
     BarberDetailView,
     BarberListView,
+    JobApplicationCreateView,
     MyBarberProfileView,
 )
 
@@ -20,4 +23,7 @@ urlpatterns = [
     path("applications/", ApplicationCreateView.as_view(), name="barber-application-create"),
     path("admin/applications/", AdminApplicationListView.as_view(), name="barber-application-list"),
     path("admin/applications/<int:pk>/", AdminApplicationDetailView.as_view(), name="barber-application-detail"),
+    path("jobs/", JobApplicationCreateView.as_view(), name="job-application-create"),
+    path("admin/jobs/", AdminJobApplicationListView.as_view(), name="job-application-list"),
+    path("admin/jobs/<int:pk>/", AdminJobApplicationDetailView.as_view(), name="job-application-detail"),
 ]

@@ -3,7 +3,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from rest_framework import serializers
-from .models import ApplicationPhoto, Barber, BarberApplication
+from .models import ApplicationPhoto, Barber, BarberApplication, JobApplication
 
 User = get_user_model()
 
@@ -84,17 +84,30 @@ class BarberCreateSerializer(serializers.Serializer):
         )
 
 
-SPECIALTY_CHOICES = ["fade", "kids_haircut", "beard", "hair_styling", "afro", "other"]
+MAX_SPECIALTIES = 10
 MAX_VIDEO_MB = 50
+MAX_RESUME_MB = 5
+RESUME_EXTENSIONS = (".pdf", ".doc", ".docx")
+YES_NO = ["yes", "no"]
+
+
+def clean_phone(value):
+    digits = "".join(c for c in value if c.isdigit())
+    if len(digits) < 10:
+        raise serializers.ValidationError("Enter a valid phone number.")
+    return value.strip()
 
 
 class BarberApplicationCreateSerializer(serializers.ModelSerializer):
+    # Free text now: one area of specialty per entry.
     specialties = serializers.ListField(
-        child=serializers.ChoiceField(choices=SPECIALTY_CHOICES), min_length=1
+        child=serializers.CharField(max_length=100), min_length=1, max_length=MAX_SPECIALTIES
     )
     photos = serializers.ListField(
-        child=serializers.ImageField(), min_length=3, max_length=10, write_only=True
+        child=serializers.ImageField(), min_length=3, max_length=15, write_only=True
     )
+    currently_working = serializers.ChoiceField(choices=YES_NO, required=False, allow_blank=True)
+    willing_to_relocate = serializers.ChoiceField(choices=YES_NO, required=False, allow_blank=True)
 
     class Meta:
         model = BarberApplication
@@ -102,6 +115,9 @@ class BarberApplicationCreateSerializer(serializers.ModelSerializer):
             "id",
             "full_name",
             "phone",
+            "location",
+            "currently_working",
+            "willing_to_relocate",
             "years_of_experience",
             "specialties",
             "photos",
@@ -111,10 +127,7 @@ class BarberApplicationCreateSerializer(serializers.ModelSerializer):
         read_only_fields = ("id",)
 
     def validate_phone(self, value):
-        digits = "".join(c for c in value if c.isdigit())
-        if len(digits) < 10:
-            raise serializers.ValidationError("Enter a valid phone number.")
-        return value.strip()
+        return clean_phone(value)
 
     def validate_photos(self, value):
         for photo in value:
@@ -157,6 +170,9 @@ class BarberApplicationAdminSerializer(serializers.ModelSerializer):
             "id",
             "full_name",
             "phone",
+            "location",
+            "currently_working",
+            "willing_to_relocate",
             "years_of_experience",
             "specialties",
             "photos",
@@ -173,6 +189,9 @@ class BarberApplicationAdminSerializer(serializers.ModelSerializer):
             "id",
             "full_name",
             "phone",
+            "location",
+            "currently_working",
+            "willing_to_relocate",
             "years_of_experience",
             "specialties",
             "video",
@@ -233,3 +252,54 @@ class BarberApplicationAdminSerializer(serializers.ModelSerializer):
                 password=password,
             )
         return super().update(instance, validated_data)
+
+
+class JobApplicationCreateSerializer(serializers.ModelSerializer):
+    """The public 'Explore opportunities' form, with a resume."""
+
+    class Meta:
+        model = JobApplication
+        fields = ("id", "full_name", "phone", "role", "location", "about", "resume")
+        read_only_fields = ("id",)
+        # Never send the resume address back to the person who applied.
+        extra_kwargs = {"resume": {"write_only": True}}
+
+    def validate_phone(self, value):
+        return clean_phone(value)
+
+    def validate_resume(self, value):
+        name = (value.name or "").lower()
+        if not name.endswith(RESUME_EXTENSIONS):
+            raise serializers.ValidationError("Upload your resume as a PDF or Word file.")
+        if value.size > MAX_RESUME_MB * 1024 * 1024:
+            raise serializers.ValidationError(f"Resume must be under {MAX_RESUME_MB}MB.")
+        return value
+
+
+class JobApplicationAdminSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = JobApplication
+        fields = (
+            "id",
+            "full_name",
+            "phone",
+            "role",
+            "location",
+            "about",
+            "resume",
+            "status",
+            "admin_note",
+            "created_at",
+            "reviewed_at",
+        )
+        read_only_fields = (
+            "id",
+            "full_name",
+            "phone",
+            "role",
+            "location",
+            "about",
+            "resume",
+            "created_at",
+            "reviewed_at",
+        )
