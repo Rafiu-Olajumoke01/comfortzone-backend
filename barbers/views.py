@@ -167,14 +167,22 @@ class AdminApplicationListView(generics.ListAPIView):
     permission_classes = [IsAdmin]
 
 
-class AdminApplicationDetailView(generics.RetrieveUpdateAPIView):
+class AdminApplicationDetailView(generics.RetrieveUpdateDestroyAPIView):
     queryset = BarberApplication.objects.prefetch_related("photos")
     serializer_class = BarberApplicationAdminSerializer
     permission_classes = [IsAdmin]
-    http_method_names = ["get", "patch", "head", "options"]
+    http_method_names = ["get", "patch", "delete", "head", "options"]
 
     def perform_update(self, serializer):
         serializer.save(reviewed_at=timezone.now())
+
+    def perform_destroy(self, instance):
+        # Remove the uploaded files too, so they don't pile up on the server.
+        for photo in instance.photos.all():
+            photo.image.delete(save=False)
+        if instance.video:
+            instance.video.delete(save=False)
+        instance.delete()
 
 
 class JobApplicationCreateView(generics.CreateAPIView):
@@ -193,11 +201,16 @@ class AdminJobApplicationListView(generics.ListAPIView):
     permission_classes = [IsAdmin]
 
 
-class AdminJobApplicationDetailView(generics.RetrieveUpdateAPIView):
+class AdminJobApplicationDetailView(generics.RetrieveUpdateDestroyAPIView):
     queryset = JobApplication.objects.all()
     serializer_class = JobApplicationAdminSerializer
     permission_classes = [IsAdmin]
-    http_method_names = ["get", "patch", "head", "options"]
+    http_method_names = ["get", "patch", "delete", "head", "options"]
 
     def perform_update(self, serializer):
         serializer.save(reviewed_at=timezone.now())
+
+    def perform_destroy(self, instance):
+        if instance.resume:
+            instance.resume.delete(save=False)
+        instance.delete()
