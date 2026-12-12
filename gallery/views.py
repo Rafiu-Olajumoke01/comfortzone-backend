@@ -29,8 +29,13 @@ class AdminGalleryListCreateView(generics.ListCreateAPIView):
         return qs.filter(status=status) if status else qs
 
     def perform_create(self, serializer):
-        # Pictures the admin adds go live straight away.
-        serializer.save(uploaded_by=self.request.user, status=GalleryImage.Status.APPROVED)
+        # Pictures the admin adds go live straight away. is_active is set here on purpose:
+        # a form upload leaves the box out, and DRF would read that as False.
+        serializer.save(
+            uploaded_by=self.request.user,
+            status=GalleryImage.Status.APPROVED,
+            is_active=True,
+        )
 
 
 class AdminGalleryDetailView(generics.RetrieveUpdateDestroyAPIView):
