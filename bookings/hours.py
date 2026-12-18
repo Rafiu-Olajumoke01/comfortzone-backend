@@ -44,3 +44,15 @@ def hours_for_display():
         opens, closes = group["window"]
         lines.append({"days": days, "time": f"{clock_label(opens)} - {clock_label(closes)}"})
     return lines
+
+
+def hours_for_week():
+    week = []
+    for index in range(7):
+        opens, closes = WEEK_HOURS[index]
+        week.append({
+            "dow": (index + 1) % 7,
+            "opens": opens.strftime("%H:%M"),
+            "closes": closes.strftime("%H:%M"),
+        })
+    return week

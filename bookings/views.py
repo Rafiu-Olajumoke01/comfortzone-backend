@@ -9,7 +9,7 @@ from rest_framework.views import APIView
 
 from services.models import Service
 
-from .hours import hours_for_display, opening_hours
+from .hours import hours_for_display, hours_for_week, opening_hours
 from .models import Booking
 from .serializers import BookingSerializer
 
@@ -34,7 +34,7 @@ class OpeningHoursView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request):
-        return Response({"hours": hours_for_display()})
+        return Response({"hours": hours_for_display(), "week": hours_for_week()})
 
 
 class AvailabilityView(APIView):
