@@ -1,6 +1,7 @@
 from datetime import date as date_type, datetime, time, timedelta
 
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import generics
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -8,7 +9,7 @@ from rest_framework.views import APIView
 
 from services.models import Service
 
-from .hours import opening_hours
+from .hours import hours_for_display, opening_hours
 from .models import Booking
 from .serializers import BookingSerializer
 
@@ -29,6 +30,13 @@ class CancelBookingView(APIView):
         return Response(BookingSerializer(booking).data)
 
 
+class OpeningHoursView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        return Response({"hours": hours_for_display()})
+
+
 class AvailabilityView(APIView):
     permission_classes = [AllowAny]
 
@@ -45,10 +53,14 @@ class AvailabilityView(APIView):
         step = timedelta(minutes=30)
         length = timedelta(minutes=service.duration_minutes)
 
+        today = timezone.localdate()
+        now_time = timezone.localtime().time()
+
         slots = []
         current = open_at
         while current + length <= close_at:
-            slots.append(current.time().strftime("%H:%M"))
+            if day != today or current.time() > now_time:
+                slots.append(current.time().strftime("%H:%M"))
             current += step
         return Response({"date": day.isoformat(), "slots": slots})
 

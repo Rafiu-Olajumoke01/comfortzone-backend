@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 from django.utils import timezone
 from rest_framework import serializers
 
-from .hours import opening_hours
+from .hours import clock_label, opening_hours
 from .models import Booking
 
 
@@ -59,7 +59,12 @@ class BookingSerializer(serializers.ModelSerializer):
 
         if start < open_at or end > close_at:
             raise serializers.ValidationError(
-                f"We are open {open_at.strftime('%I:%M %p')} to {close_at.strftime('%I:%M %p')} that day."
+                f"We are open {clock_label(open_at)} to {clock_label(close_at)} that day."
+            )
+
+        if date == now.date() and start <= now.time():
+            raise serializers.ValidationError(
+                "That time has already passed today. Please choose a later time."
             )
 
         attrs["end_time"] = end
