@@ -9,13 +9,13 @@ from rest_framework.views import APIView
 
 from services.models import Service
 
-from .hours import hours_for_display, hours_for_week, opening_hours
+from .hours import opening_hours
 from .models import Booking
 from .serializers import BookingSerializer
 
 
 def visible_bookings(user):
-    queryset = Booking.objects.select_related("service", "customer")
+    queryset = Booking.objects.filter(is_deleted=False).select_related("service", "customer")
     if user.role in ("admin", "barber"):
         return queryset
     return queryset.filter(customer=user)
@@ -30,11 +30,15 @@ class CancelBookingView(APIView):
         return Response(BookingSerializer(booking).data)
 
 
-class OpeningHoursView(APIView):
-    permission_classes = [AllowAny]
-
-    def get(self, request):
-        return Response({"hours": hours_for_display(), "week": hours_for_week()})
+class DeleteBookingView(APIView):
+    def post(self, request, pk):
+        if request.user.role != "admin":
+            return Response({"detail": "Only the admin can delete a booking."}, status=403)
+        booking = get_object_or_404(Booking.objects.filter(is_deleted=False), pk=pk)
+        booking.is_deleted = True
+        booking.deleted_at = timezone.now()
+        booking.save(update_fields=["is_deleted", "deleted_at"])
+        return Response({"id": booking.id})
 
 
 class AvailabilityView(APIView):
@@ -117,7 +121,7 @@ class OpenBookingsView(generics.ListAPIView):
         if self.request.user.role not in ("barber", "admin"):
             return Booking.objects.none()
         return (
-            Booking.objects.filter(status=Booking.Status.PENDING)
+            Booking.objects.filter(status=Booking.Status.PENDING, is_deleted=False)
             .distinct()
             .select_related("service", "customer")
         )
